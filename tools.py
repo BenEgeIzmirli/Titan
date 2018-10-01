@@ -49,6 +49,9 @@ class Credential:
     def __init__(self,username,password):
         self.u = username
         self.p = password
+    
+    def __repr__(self):
+        return str(self.u) + ":" + str(self.p)
 
 class LoginDB:
     def __init__(self,users_first=False):
@@ -86,8 +89,9 @@ class LoginDB:
             self.current_login = next(self.gen)
         except StopIteration:
             self.current_login = Credential(None,None)
+        ret = Credential(self.current_login.u,self.current_login.p)
         self.lock.release()
-        return self.current_login
+        return ret
 
     def load_logins(self,usernames,passwords):
         self.load_usernames(usernames)
@@ -298,7 +302,7 @@ class Host:
         else:
             cred = next(self.logindb)
         if None in (cred.u,cred.p):
-            self.nosolution = True
+            #self.nosolution = True
             return (self,None)
         
         #auth5 = aiosocks.Socks5Auth('proxyuser1', password='pwd')
@@ -315,7 +319,7 @@ class Host:
                 return (self,cred)
             if ret == 1:
                 self.ratelimited = False
-                next(self.logindb)
+                #next(self.logindb)
                 #future.set_result((self,None))
                 return (self,None)
             if ret == 2:
@@ -472,6 +476,8 @@ class Bruter:
                 success_str += " (proxy {})".format(host.proxy)
             print(success_str)
             self.solutions[host] = result
+        elif host.nosolution:
+            raise Exception("No solution found.")
     
     async def caller(self,host):
         while True:
@@ -489,14 +495,17 @@ class Bruter:
             for h in self.hostdb.hosts:
                 if not h.solved:
                     breakflag = False
-                    break
             if breakflag:
                 break
         loop.stop()
     
+    def exception_handler(self,loop,context):
+        raise Exception(str(context))
+    
     def brute(self):
         if os.name == "nt":
             loop = asyncio.ProactorEventLoop()
+            loop.set_exception_handler(self.exception_handler)
             asyncio.set_event_loop(loop)
         else:
             loop = asyncio.get_event_loop()
